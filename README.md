@@ -11,7 +11,7 @@ belong here.
 | --- | --- | --- |
 | `install.sh` | Run from the repository or pipe from GitHub; no permanent installation | Installs or safely removes the setup for the current Linux user. |
 | `shell/herdr-agent.bash` | `~/.config/herdr/shell.bash` (or sourced from it) | Bash entry point. `herdr-agent codex [task...]` starts the coordinator; other harnesses use explicit CLI-specific branches. |
-| `codex/coordinator-prompt.md` | `~/.config/herdr/roles/koordinator/codex.md` | Coordinator role loaded by the launcher for this session. It does not change ordinary Codex sessions. |
+| `codex/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/codex.md` | Coordinator role loaded by the launcher for this session. It does not change ordinary Codex sessions. |
 | Herdr Core's own `hc --skill` output | Supplied/read at runtime, not copied here | Version-matched operating instructions for creating and managing helper sessions through Herdr Core. |
 
 The coordinator prompt should tell Codex to use Herdr Core, choose whether to
@@ -22,7 +22,7 @@ from the available context; when asking, it should explain the decision and
 recommend an option.
 
 The shell function stays a thin launcher: validate the requested harness,
-default to the `koordinator` role, load its prompt, preserve the optional task
+default to the `coordinator` role, load its prompt, preserve the optional task
 as one prompt, and set a readable terminal title from the task. Harness-specific
 model and prompt flags belong in explicit branches because Codex, Claude, and
 Pi do not have identical CLIs.

@@ -6,7 +6,9 @@ if [[ -f ${BASH_SOURCE[0]:-} ]]; then
   script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 fi
 config_dir="$HOME/.config/herdr"
-role_dir="$config_dir/roles/koordinator"
+role_dir="$config_dir/roles/coordinator"
+legacy_role_dir="$config_dir/roles/koordinator"
+legacy_prompt_target="$legacy_role_dir/codex.md"
 shell_target="$config_dir/shell.bash"
 prompt_target="$role_dir/codex.md"
 manifest="$config_dir/team-agent-setup.manifest"
@@ -108,6 +110,7 @@ resolve_sources() {
 install_setup() {
   local old_shell_hash old_prompt_hash old_line_added line_added=0
   local shell_hash prompt_hash
+  local remove_legacy_prompt=0 legacy_prompt_hash
 
   resolve_sources
   local repo_dir=$resolved_source_dir
@@ -122,6 +125,14 @@ install_setup() {
   old_shell_hash=$(manifest_value shell_sha256)
   old_prompt_hash=$(manifest_value prompt_sha256)
   old_line_added=$(manifest_value bashrc_line_added)
+  if [[ -f $legacy_prompt_target ]]; then
+    legacy_prompt_hash=$(hash_file "$legacy_prompt_target")
+    if [[ -n $old_prompt_hash && $legacy_prompt_hash == "$old_prompt_hash" ]]; then
+      remove_legacy_prompt=1
+    else
+      printf 'Leaving legacy role prompt unchanged: %s\n' "$legacy_prompt_target" >&2
+    fi
+  fi
   check_replaceable "$repo_dir/shell/herdr-agent.bash" "$shell_target" "$old_shell_hash"
   check_replaceable "$repo_dir/codex/coordinator-prompt.md" "$prompt_target" "$old_prompt_hash"
 
@@ -152,6 +163,12 @@ install_setup() {
     printf 'bashrc_line_added=%s\n' "$line_added"
   } > "$temp_manifest"
   mv -f -- "$temp_manifest" "$manifest"
+
+  if (( remove_legacy_prompt )); then
+    rm -- "$legacy_prompt_target"
+    rmdir "$legacy_role_dir" 2>/dev/null || true
+    printf 'Removed the previous coordinator prompt from %s\n' "$legacy_prompt_target"
+  fi
 
   printf 'Installed herdr-agent for %s. Open a new Bash shell or source ~/.bashrc.\n' "${USER:-current user}"
 }
@@ -201,6 +218,7 @@ uninstall_setup() {
   fi
 
   rmdir "$role_dir" 2>/dev/null || true
+  rmdir "$legacy_role_dir" 2>/dev/null || true
   rmdir "$config_dir/roles" 2>/dev/null || true
   if (( keep_manifest )); then
     printf 'Some files were changed; keeping manifest at %s\n' "$manifest" >&2
