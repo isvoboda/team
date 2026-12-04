@@ -1,14 +1,10 @@
-_herdr_task_metadata() {
+_herdr_task_title() {
   python3 -c '
-import re, sys, unicodedata
+import sys
 
 text = " ".join("".join(c for c in sys.stdin.read() if c.isprintable()).split())
 title = text[:56].rstrip() + ("…" if len(text) > 56 else "")
-match = re.search(r"\b(?=[A-Za-z0-9-]*\d)[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+){1,4}\b", text)
-key = match.group(0) if match else text
-plain = unicodedata.normalize("NFKD", key).encode("ascii", "ignore").decode("ascii")
-slug = re.sub(r"[^A-Za-z0-9]+", "-", plain).strip("-").lower()[:32].rstrip("-") or "task"
-print(f"{title}\t{slug}")
+print(title)
 '
 }
 
@@ -26,13 +22,6 @@ _herdr_agent_role_file() {
     fi
   done
   return 1
-}
-
-_herdr_agent_label() {
-  local harness=$1 role=$2 task_key=$3
-  [[ -n ${HC_TERMINAL_ID:-} ]] || return 0
-  hc label "$HC_TERMINAL_ID" "harness=$harness" "role=$role" "task_key=$task_key" persona= mode= ||
-    printf 'Warning: could not update Herdr terminal labels.\n' >&2
 }
 
 _herdr_agent_title() {
@@ -75,7 +64,7 @@ finally:
 }
 
 herdr-agent() {
-  local harness role role_file role_prompt task_prompt='' task_metadata task_key title codex_config
+  local harness role role_file role_instructions task_prompt='' title codex_config
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
@@ -84,10 +73,10 @@ Usage: herdr-agent <codex|claude|pi> [task ...]
 
 Start the selected harness with the default coordinator role. A task is optional.
 Choose another role with --role.
-The role prompt is searched in ~/.config/herdr/roles/<role>/<harness>.md, then in
+Role instructions are searched in ~/.config/herdr/roles/<role>/<harness>.md, then in
 ~/.config/herdr/roles/<role>.md.
 
-Herdr Core labels and the terminal title are set from the task.
+The terminal title is set from the task.
 Examples:
   herdr-agent codex
   herdr-agent codex "Review the deployment plan"
@@ -125,29 +114,26 @@ HELP
     return 127
   fi
   role_file=$(_herdr_agent_role_file "$harness" "$role") || {
-    printf 'Prompt for role %s and harness %s was not found.\n' "$role" "$harness" >&2
+    printf 'Instructions for role %s and harness %s were not found.\n' "$role" "$harness" >&2
     return 1
   }
-  role_prompt=$(<"$role_file") || return 1
+  role_instructions=$(<"$role_file") || return 1
 
   if (( $# > 0 )); then
     task_prompt=$*
-    task_metadata=$(_herdr_task_metadata <<<"$task_prompt") || {
-      printf 'Error: could not create a task identifier.\n' >&2
+    title=$(_herdr_task_title <<<"$task_prompt") || {
+      printf 'Error: could not create a terminal title.\n' >&2
       return 1
     }
-    IFS=$'\t' read -r title task_key <<<"$task_metadata"
   else
-    task_key=$role
     title="$harness · $role"
   fi
 
-  _herdr_agent_label "$harness" "$role" "$task_key" || :
   _herdr_agent_title "$title"
 
   case $harness in
     codex)
-      codex_config=$(_herdr_codex_instructions <<<"$role_prompt") || return 1
+      codex_config=$(_herdr_codex_instructions <<<"$role_instructions") || return 1
       if [[ -n $task_prompt ]]; then
         codex --no-daemon -c "$codex_config" "$task_prompt"
       else
@@ -156,16 +142,16 @@ HELP
       ;;
     claude)
       if [[ -n $task_prompt ]]; then
-        claude --append-system-prompt "$role_prompt" -- "$task_prompt"
+        claude --append-system-prompt "$role_instructions" -- "$task_prompt"
       else
-        claude --append-system-prompt "$role_prompt"
+        claude --append-system-prompt "$role_instructions"
       fi
       ;;
     pi)
       if [[ -n $task_prompt ]]; then
-        pi --append-system-prompt "$role_prompt" -- "$task_prompt"
+        pi --append-system-prompt "$role_instructions" -- "$task_prompt"
       else
-        pi --append-system-prompt "$role_prompt"
+        pi --append-system-prompt "$role_instructions"
       fi
       ;;
   esac
