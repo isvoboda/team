@@ -34,9 +34,13 @@ recommends `AGENTS.md` for durable instructions that should apply whenever
 Codex works in a repository, and skills for reusable, task-specific workflows.
 This coordinator is launched for a particular Herdr session and may work in
 many unrelated repositories, so a repository `AGENTS.md` would be too broad
-and placing the role in every project would be repetitive. The launcher can
-pass `codex/coordinator-prompt.md` as the initial instruction, while Codex's
-global/user configuration remains untouched.
+and placing the role in every project would be repetitive. The launcher adds
+`codex/coordinator-prompt.md` to the effective Codex
+`developer_instructions` for this launch, preserving any already configured
+instructions. An optional task is passed separately as the first user message.
+Ordinary Codex sessions and configuration files remain untouched. Codex CLI
+must support the app-server `config/read` method; if configuration cannot be
+read, the launcher stops rather than silently discarding existing instructions.
 
 The coordinator does not need the Herdr TUI skill. Herdr Core is the helper
 control surface: use its `hc` CLI and the installed version's `hc --skill`

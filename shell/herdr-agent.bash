@@ -42,8 +42,40 @@ _herdr_agent_title() {
   printf '\033]0;%s\007' "$title"
 }
 
+_herdr_codex_instructions() {
+  python3 -c '
+import json, subprocess, sys
+
+role = sys.stdin.read()
+p = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+try:
+    def request(number, method, params):
+        p.stdin.write(json.dumps({"id": number, "method": method, "params": params}) + "\n")
+        p.stdin.flush()
+        for line in p.stdout:
+            message = json.loads(line)
+            if message.get("id") == number:
+                if "error" in message:
+                    raise RuntimeError(message["error"].get("message", "Codex configuration error"))
+                return message["result"]
+        raise RuntimeError("Codex app-server ended unexpectedly")
+    request(1, "initialize", {"clientInfo": {"name": "herdr-agent", "version": "1"}, "capabilities": {}})
+    config = request(2, "config/read", {"includeLayers": False})["config"]
+    existing = config.get("developer_instructions") or ""
+    if not isinstance(existing, str):
+        raise RuntimeError("developer_instructions is not a string")
+    print("developer_instructions=" + json.dumps("\n\n".join(x for x in (existing, role) if x), ensure_ascii=False))
+except (OSError, ValueError, KeyError, RuntimeError) as error:
+    print("Cannot read Codex configuration: " + str(error), file=sys.stderr)
+    sys.exit(1)
+finally:
+    p.terminate()
+    p.wait()
+'
+}
+
 herdr-agent() {
-  local harness role role_file role_prompt task_prompt='' task_metadata task_key title prompt
+  local harness role role_file role_prompt task_prompt='' task_metadata task_key title codex_config
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
@@ -115,12 +147,12 @@ HELP
 
   case $harness in
     codex)
-      prompt=$role_prompt
+      codex_config=$(_herdr_codex_instructions <<<"$role_prompt") || return 1
       if [[ -n $task_prompt ]]; then
-        prompt+=$'\n\nFirst task:\n'
-        prompt+=$task_prompt
+        codex --no-daemon -c "$codex_config" "$task_prompt"
+      else
+        codex --no-daemon -c "$codex_config"
       fi
-      codex --no-daemon "$prompt"
       ;;
     claude)
       if [[ -n $task_prompt ]]; then
