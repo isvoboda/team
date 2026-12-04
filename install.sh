@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+script_dir=''
+if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+  script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+fi
 config_dir="$HOME/.config/herdr"
 role_dir="$config_dir/roles/koordinator"
 shell_target="$config_dir/shell.bash"
@@ -9,14 +12,19 @@ prompt_target="$role_dir/codex.md"
 manifest="$config_dir/team-agent-setup.manifest"
 bashrc="$HOME/.bashrc"
 source_line='[[ -r ~/.config/herdr/shell.bash ]] && source ~/.config/herdr/shell.bash'
+temporary_source_dir=''
+resolved_source_dir=''
 
 usage() {
   cat <<'HELP'
-Usage: ./install.sh install|uninstall
+Usage: install.sh [install|uninstall]
 
-Install or remove the Herdr coordinator launcher and Codex prompt for the
+With no command, install the Herdr coordinator launcher and prompt for the
 current Linux user. Uninstall leaves files alone if they were modified after
 installation.
+
+Install the latest version directly from GitHub with:
+  curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash
 HELP
 }
 
@@ -27,6 +35,12 @@ fail() {
 
 hash_file() {
   sha256sum -- "$1" | cut -d ' ' -f 1
+}
+
+cleanup_sources() {
+  if [[ -n $temporary_source_dir && -d $temporary_source_dir ]]; then
+    rm -rf -- "$temporary_source_dir"
+  fi
 }
 
 manifest_value() {
@@ -54,9 +68,52 @@ copy_managed_file() {
   mv -f -- "$temp" "$target"
 }
 
+resolve_sources() {
+  local source_dir=$script_dir
+  if [[ -n $source_dir && -s $source_dir/shell/herdr-agent.bash && -s $source_dir/codex/coordinator-prompt.md ]]; then
+    resolved_source_dir=$source_dir
+    return 0
+  fi
+
+  command -v curl >/dev/null 2>&1 || fail "curl is required to download setup files; install curl or run install.sh from a repository checkout"
+
+  local download_dir repository ref path
+  download_dir=$(mktemp -d "${TMPDIR:-/tmp}/herdr-agent-install.XXXXXXXX") || fail "cannot create a temporary download directory"
+  temporary_source_dir=$download_dir
+  repository=${HERDR_AGENT_REPOSITORY:-isvoboda/team}
+  ref=${HERDR_AGENT_REF:-main}
+
+  for path in shell/herdr-agent.bash codex/coordinator-prompt.md; do
+    curl --fail --silent --show-error --location \
+      "https://raw.githubusercontent.com/${repository}/${ref}/${path}" \
+      --output "$download_dir/${path##*/}" || {
+        rm -rf -- "$download_dir"
+        temporary_source_dir=''
+        fail "could not download $path from $repository at $ref"
+      }
+    [[ -s $download_dir/${path##*/} ]] || {
+      rm -rf -- "$download_dir"
+      temporary_source_dir=''
+      fail "downloaded file is empty: $path"
+    }
+  done
+
+  # Install from a flat temporary directory while retaining the expected names.
+  mkdir -p "$download_dir/shell" "$download_dir/codex"
+  mv -- "$download_dir/herdr-agent.bash" "$download_dir/shell/herdr-agent.bash"
+  mv -- "$download_dir/coordinator-prompt.md" "$download_dir/codex/coordinator-prompt.md"
+  resolved_source_dir=$download_dir
+}
+
 install_setup() {
   local old_shell_hash old_prompt_hash old_line_added line_added=0
   local shell_hash prompt_hash
+
+  resolve_sources
+  local repo_dir=$resolved_source_dir
+  if [[ -n $temporary_source_dir ]]; then
+    trap cleanup_sources EXIT
+  fi
 
   [[ -f $repo_dir/shell/herdr-agent.bash ]] || fail "launcher source is missing"
   [[ -f $repo_dir/codex/coordinator-prompt.md ]] || fail "coordinator prompt is missing"
@@ -154,7 +211,7 @@ uninstall_setup() {
 }
 
 case ${1:-} in
-  install) install_setup ;;
+  ''|install) install_setup ;;
   uninstall) uninstall_setup ;;
   -h|--help) usage ;;
   *) usage >&2; exit 2 ;;

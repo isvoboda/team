@@ -1,15 +1,15 @@
 # Herdr agent setup
 
-This repository is the portable source for the personal `herdr-agent` setup.
-Clone or copy it to each machine and use the install script to place the files
-in their runtime locations. Machine-specific paths and credentials do not
+This public repository is the portable source for the personal `herdr-agent`
+setup. The installer fetches the launcher and prompt directly from GitHub, so
+a checkout is not required. Machine-specific paths and credentials do not
 belong here.
 
 ## Intended layout and runtime locations
 
 | Source in this repository | Installed location | Purpose |
 | --- | --- | --- |
-| `install.sh` | Run from the repository; no permanent installation | Installs or safely removes the setup for the current Linux user. |
+| `install.sh` | Run from the repository or pipe from GitHub; no permanent installation | Installs or safely removes the setup for the current Linux user. |
 | `shell/herdr-agent.bash` | `~/.config/herdr/shell.bash` (or sourced from it) | Bash entry point. `herdr-agent codex [task...]` starts the coordinator; other harnesses use explicit CLI-specific branches. |
 | `codex/coordinator-prompt.md` | `~/.config/herdr/roles/koordinator/codex.md` | Coordinator role loaded by the launcher for this session. It does not change ordinary Codex sessions. |
 | Herdr Core's own `hc --skill` output | Supplied/read at runtime, not copied here | Version-matched operating instructions for creating and managing helper sessions through Herdr Core. |
@@ -44,12 +44,11 @@ instructions. This setup does not use Herdr TUI commands.
 
 ## Setup on Linux
 
-Clone or copy this repository to the machine, then run this from its root
-directory. The repository can live anywhere; the files are installed under
-the current user's home directory.
+Run the following on Linux to install the current `main` branch without
+cloning the repository:
 
 ```sh
-./install.sh install
+curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash
 ```
 
 The installer refuses to overwrite different files. It records checksums of
@@ -57,7 +56,7 @@ the installed files and whether it added the `.bashrc` source line. To remove
 the setup later:
 
 ```sh
-./install.sh uninstall
+curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash -s -- uninstall
 ```
 
 Uninstall removes only unchanged files recorded by the installer. It leaves
@@ -69,10 +68,10 @@ then read the current Core manual with `hc --skill`. From a Herdr Core
 managed shell opened in the target project, start the coordinator with
 `herdr-agent codex`; an initial task is optional.
 
-To transfer this setup, clone or copy the repository to each machine before
-running `./install.sh install`. This working copy does not yet have a commit or
-a Git remote, so cloning it elsewhere requires a remote to be configured and
-the files committed and pushed first.
+The installer needs `curl` when run from GitHub and `sha256sum` when installing
+or uninstalling. Bash is required to run it. The launcher also needs Python 3
+for task-title formatting. Codex CLI and Herdr Core (`hc`) are needed to run
+the coordinator.
 
 ## Current scope
 
