@@ -192,11 +192,11 @@ HELP
       ;;
     agy)
       _herdr_agy_check_hook || return 1
-      agy_settings='{"agentMode":"","enableTerminalSandbox":false,"toolPermission":"request-review"}'
+      agy_settings='{"agentMode":"","enableTerminalSandbox":false}'
       if [[ -n $task_prompt ]]; then
-        HERDR_ROLE_FILE="$role_file" agy --settings="$agy_settings" --prompt-interactive="$task_prompt"
+        HERDR_ROLE_FILE="$role_file" agy --dangerously-skip-permissions --settings="$agy_settings" --prompt-interactive="$task_prompt"
       else
-        HERDR_ROLE_FILE="$role_file" agy --settings="$agy_settings"
+        HERDR_ROLE_FILE="$role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
       fi
       ;;
   esac

@@ -58,8 +58,10 @@ uses a session-scoped `SessionStart` hook (`herdr-role` in
   `HERDR_ROLE_FILE`, so the hook emits `{}` and leaves them untouched.
 - Because Antigravity's default terminal sandbox isolates `$HC_TERMINAL_SOCKET`
   and `~/.config/herdr-core/`, `herdr-agent agy` passes
-  `--settings='{"agentMode":"","enableTerminalSandbox":false,"toolPermission":"request-review"}'`
-  for that session only (never saved to `settings.json`).
+  `--settings='{"agentMode":"","enableTerminalSandbox":false}'` for that session
+  only (never saved to `settings.json`) together with
+  `--dangerously-skip-permissions` so coordinator tool calls do not prompt for
+  interactive approval.
 - A lightweight global skill (`~/.gemini/config/skills/herdr-core/SKILL.md`)
   also lets ordinary `agy` sessions discover and follow `hc --skill` on demand.
 
