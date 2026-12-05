@@ -63,13 +63,48 @@ finally:
 '
 }
 
+_herdr_agy_check_hook() {
+  local hooks_json="$HOME/.gemini/config/hooks.json"
+  local hook_script="$HOME/.gemini/config/hooks/herdr-role-inject.sh"
+
+  if [[ ! -x $hook_script ]]; then
+    printf 'Antigravity role hook script is missing or not executable: %s (re-run install.sh)\n' "$hook_script" >&2
+    return 1
+  fi
+  if [[ ! -r $hooks_json ]]; then
+    printf 'Antigravity hooks configuration is missing: %s (re-run install.sh)\n' "$hooks_json" >&2
+    return 1
+  fi
+
+  python3 - "$hooks_json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    entry = data.get("herdr-role")
+    if not isinstance(entry, dict):
+        raise ValueError("missing 'herdr-role' entry")
+    if entry.get("enabled") is False:
+        raise ValueError("'herdr-role' hook is disabled")
+    handlers = entry.get("SessionStart")
+    if not isinstance(handlers, list) or not handlers:
+        raise ValueError("'herdr-role' has no SessionStart handlers")
+except (OSError, ValueError) as error:
+    print(f"Invalid Antigravity hooks configuration ({path}): {error} (re-run install.sh)", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 herdr-agent() {
-  local harness role role_file role_instructions task_prompt='' title codex_config
+  local harness role role_file role_instructions task_prompt='' title codex_config agy_settings
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
-Usage: herdr-agent <codex|claude|pi> [task ...]
-       herdr-agent <codex|claude|pi> --role <role> [task ...]
+Usage: herdr-agent <codex|claude|pi|agy> [task ...]
+       herdr-agent <codex|claude|pi|agy> --role <role> [task ...]
 
 Start the selected harness with the default coordinator role. A task is optional.
 Choose another role with --role.
@@ -79,14 +114,15 @@ Role instructions are searched in ~/.config/herdr/roles/<role>/<harness>.md, the
 The terminal title is set from the task.
 Examples:
   herdr-agent codex
-  herdr-agent codex "Review the deployment plan"
+  herdr-agent agy
+  herdr-agent agy "Review the deployment plan"
   herdr-agent codex --role reviewer "Review the latest changes"
 HELP
     return 0
   fi
 
   if (( $# < 1 )); then
-    printf 'Usage: herdr-agent <codex|claude|pi> [task ...] (see --help)\n' >&2
+    printf 'Usage: herdr-agent <codex|claude|pi|agy> [task ...] (see --help)\n' >&2
     return 2
   fi
 
@@ -102,8 +138,8 @@ HELP
     shift 2
   fi
   case $harness in
-    codex|claude|pi) ;;
-    *) printf 'Unknown harness: %s (allowed: codex, claude, pi)\n' "$harness" >&2; return 2 ;;
+    codex|claude|pi|agy) ;;
+    *) printf 'Unknown harness: %s (allowed: codex, claude, pi, agy)\n' "$harness" >&2; return 2 ;;
   esac
   if [[ ! $role =~ ^[a-z][a-z0-9_-]{0,31}$ ]]; then
     printf 'Invalid role name: %s\n' "$role" >&2
@@ -152,6 +188,15 @@ HELP
         pi --append-system-prompt "$role_instructions" -- "$task_prompt"
       else
         pi --append-system-prompt "$role_instructions"
+      fi
+      ;;
+    agy)
+      _herdr_agy_check_hook || return 1
+      agy_settings='{"agentMode":"","enableTerminalSandbox":false,"toolPermission":"request-review"}'
+      if [[ -n $task_prompt ]]; then
+        HERDR_ROLE_FILE="$role_file" agy --settings="$agy_settings" --prompt-interactive="$task_prompt"
+      else
+        HERDR_ROLE_FILE="$role_file" agy --settings="$agy_settings"
       fi
       ;;
   esac

@@ -1,21 +1,24 @@
 # Herdr agent setup
 
 This public repository is the portable source for the personal `herdr-agent`
-setup. The installer fetches the launcher and prompt directly from GitHub, so
-a checkout is not required. Machine-specific paths and credentials do not
-belong here.
+setup. The installer fetches the launcher, prompts, and Antigravity hook/skill
+directly from GitHub, so a checkout is not required. Machine-specific paths and
+credentials do not belong here.
 
 ## Intended layout and runtime locations
 
 | Source in this repository | Installed location | Purpose |
 | --- | --- | --- |
 | `install.sh` | Run from the repository or pipe from GitHub; no permanent installation | Installs or safely removes the setup for the current Linux user. |
-| `shell/herdr-agent.bash` | `~/.config/herdr/shell.bash` (or sourced from it) | Bash entry point. `herdr-agent codex [task...]` starts the coordinator; other harnesses use explicit CLI-specific branches. |
-| `codex/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/codex.md` | Coordinator role loaded by the launcher for this session. It does not change ordinary Codex sessions. |
+| `shell/herdr-agent.bash` | `~/.config/herdr/shell.bash` (or sourced from it) | Bash entry point. `herdr-agent <codex\|agy> [task...]` starts the coordinator; other harnesses use explicit CLI-specific branches. |
+| `codex/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/codex.md` | Coordinator role loaded by the launcher for a Codex session. It does not change ordinary Codex sessions. |
+| `agy/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/agy.md` | Coordinator role injected into an Antigravity CLI (`agy`) session started via `herdr-agent agy`. |
+| `agy/herdr-role-inject.sh` | `~/.gemini/config/hooks/herdr-role-inject.sh` (registered in `~/.gemini/config/hooks.json`) | `SessionStart` hook for Antigravity CLI. Injects `$HERDR_ROLE_FILE` as a `systemMessage` only when launched via `herdr-agent agy`. |
+| `agy/skills/herdr-core/SKILL.md` | `~/.gemini/config/skills/herdr-core/SKILL.md` | Global Antigravity skill that points ordinary `agy` sessions at live `hc --skill` / `herdr-app --skill` docs when working with Herdr Core. |
 | Herdr Core's own `hc --skill` output | Supplied/read at runtime, not copied here | Version-matched operating instructions for creating and managing helper sessions through Herdr Core. |
 
-The coordinator prompt should tell Codex to use Herdr Core, choose whether to
-delegate, select a suitable helper harness/model when delegation helps, and
+The coordinator prompt should tell the agent to use Herdr Core, choose whether
+to delegate, select a suitable helper harness/model when delegation helps, and
 own the quality and final synthesis of delegated work. It should ask the user
 only when a decision materially affects the result and cannot be made safely
 from the available context; when asking, it should explain the decision and
@@ -24,8 +27,8 @@ recommend an option.
 The shell function stays a thin launcher: validate the requested harness,
 default to the `coordinator` role, load its prompt, preserve the optional task
 as one prompt, and set a readable terminal title from the task. Harness-specific
-model and prompt flags belong in explicit branches because Codex, Claude, and
-Pi do not have identical CLIs.
+model and prompt flags belong in explicit branches because Codex, Claude, Pi,
+and Antigravity CLI (`agy`) do not have identical CLIs.
 
 ## Codex guidance
 
@@ -42,6 +45,24 @@ Ordinary Codex sessions and configuration files remain untouched. Codex CLI
 must support the app-server `config/read` method; if configuration cannot be
 read, the launcher stops rather than silently discarding existing instructions.
 
+## Antigravity CLI (`agy`) guidance
+
+Antigravity CLI does not have a `--append-system-prompt` flag, so `herdr-agent agy`
+uses a session-scoped `SessionStart` hook (`herdr-role` in
+`~/.gemini/config/hooks.json` running `~/.gemini/config/hooks/herdr-role-inject.sh`):
+
+- `herdr-agent agy` passes `HERDR_ROLE_FILE=<path>` for that invocation only.
+- When `HERDR_ROLE_FILE` is set, the `SessionStart` hook injects the role file
+  as a `systemMessage`, preserving Antigravity's built-in system prompt.
+- Ordinary `agy` sessions started without `herdr-agent` do not set
+  `HERDR_ROLE_FILE`, so the hook emits `{}` and leaves them untouched.
+- Because Antigravity's default terminal sandbox isolates `$HC_TERMINAL_SOCKET`
+  and `~/.config/herdr-core/`, `herdr-agent agy` passes
+  `--settings='{"agentMode":"","enableTerminalSandbox":false,"toolPermission":"request-review"}'`
+  for that session only (never saved to `settings.json`).
+- A lightweight global skill (`~/.gemini/config/skills/herdr-core/SKILL.md`)
+  also lets ordinary `agy` sessions discover and follow `hc --skill` on demand.
+
 The coordinator does not need the Herdr TUI skill. Herdr Core is the helper
 control surface: use its `hc` CLI and the installed version's `hc --skill`
 instructions. This setup does not use Herdr TUI commands.
@@ -55,29 +76,31 @@ cloning the repository:
 curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash
 ```
 
-The installer refuses to overwrite different files. It records checksums of
-the installed files and whether it added the `.bashrc` source line. To remove
-the setup later:
+The installer refuses to overwrite different files and merges only the
+`herdr-role` entry into `~/.gemini/config/hooks.json` without disturbing other
+hooks. It records checksums of the installed files and whether it added the
+`.bashrc` source line. To remove the setup later:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash -s -- uninstall
 ```
 
-Uninstall removes only unchanged files recorded by the installer. It leaves
-locally modified files and unrelated Herdr configuration in place.
+Uninstall removes only unchanged files and hook entries recorded by the
+installer. It leaves locally modified files, other Antigravity hooks, and
+unrelated Herdr configuration in place.
 
-The machine needs Bash, Codex CLI, and Herdr Core (`hc`) installed and
-configured. Open a new Bash shell after installation, check `command -v codex hc`,
-then read the current Core manual with `hc --skill`. From a Herdr Core
-managed shell opened in the target project, start the coordinator with
-`herdr-agent codex`; an initial task is optional.
+The machine needs Bash, Python 3, Herdr Core (`hc`), and at least one supported
+agent CLI (`codex` or `agy`). Open a new Bash shell after installation, check
+`command -v codex agy hc`, then read the current Core manual with `hc --skill`.
+From a Herdr Core managed shell opened in the target project, start the
+coordinator with `herdr-agent codex` or `herdr-agent agy`; an initial task is
+optional.
 
-The installer needs `curl` when run from GitHub and `sha256sum` when installing
-or uninstalling. Bash is required to run it. The launcher also needs Python 3
-for task-title formatting. Codex CLI and Herdr Core (`hc`) are needed to run
-the coordinator.
+The installer needs `curl` when run from GitHub, `sha256sum`, and Python 3.
+Bash is required to run it.
 
 ## Current scope
 
-This repository contains the coordinator prompt, the Bash launcher, installer,
-and this layout description.
+This repository contains the Codex and Antigravity CLI coordinator prompts,
+the Antigravity `SessionStart` hook and `herdr-core` skill, the Bash launcher,
+installer, and this layout description.

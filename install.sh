@@ -8,20 +8,35 @@ fi
 config_dir="$HOME/.config/herdr"
 role_dir="$config_dir/roles/coordinator"
 shell_target="$config_dir/shell.bash"
-prompt_target="$role_dir/codex.md"
+codex_prompt_target="$role_dir/codex.md"
+agy_prompt_target="$role_dir/agy.md"
+gemini_config_dir="$HOME/.gemini/config"
+agy_hooks_dir="$gemini_config_dir/hooks"
+agy_hook_script_target="$agy_hooks_dir/herdr-role-inject.sh"
+agy_hooks_json_target="$gemini_config_dir/hooks.json"
+agy_skill_dir="$gemini_config_dir/skills/herdr-core"
+agy_skill_target="$agy_skill_dir/SKILL.md"
 manifest="$config_dir/team-agent-setup.manifest"
 bashrc="$HOME/.bashrc"
 source_line='[[ -r ~/.config/herdr/shell.bash ]] && source ~/.config/herdr/shell.bash'
 temporary_source_dir=''
 resolved_source_dir=''
 
+source_files=(
+  shell/herdr-agent.bash
+  codex/coordinator-prompt.md
+  agy/coordinator-prompt.md
+  agy/herdr-role-inject.sh
+  agy/skills/herdr-core/SKILL.md
+)
+
 usage() {
   cat <<'HELP'
 Usage: install.sh [install|uninstall]
 
-With no command, install the Herdr coordinator launcher and prompt for the
-current Linux user. Uninstall leaves files alone if they were modified after
-installation.
+With no command, install the Herdr coordinator launcher, prompts, and
+Antigravity CLI hook/skill for the current Linux user. Uninstall leaves files
+alone if they were modified after installation.
 
 Install the latest version directly from GitHub with:
   curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash
@@ -63,51 +78,199 @@ check_replaceable() {
 }
 
 copy_managed_file() {
-  local source=$1 target=$2 temp="${2}.new.$$"
-  install -m 644 -- "$source" "$temp"
+  local source=$1 target=$2 mode=${3:-644} temp="${2}.new.$$"
+  install -m "$mode" -- "$source" "$temp"
   mv -f -- "$temp" "$target"
 }
 
+agy_hook_entry_hash() {
+  python3 - <<'PY'
+import hashlib, json
+
+entry = {
+    "SessionStart": [
+        {
+            "type": "command",
+            "command": "./hooks/herdr-role-inject.sh",
+            "timeout": 10,
+        }
+    ]
+}
+canonical = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")
+print(hashlib.sha256(canonical).hexdigest())
+PY
+}
+
+check_agy_hooks_json() {
+  local old_entry_hash=$1
+  [[ -e $agy_hooks_json_target ]] || return 0
+  python3 - "$agy_hooks_json_target" "$old_entry_hash" <<'PY'
+import hashlib, json, sys
+
+path, old_hash = sys.argv[1], sys.argv[2]
+expected_entry = {
+    "SessionStart": [
+        {
+            "type": "command",
+            "command": "./hooks/herdr-role-inject.sh",
+            "timeout": 10,
+        }
+    ]
+}
+def digest(obj):
+    return hashlib.sha256(
+        json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+try:
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception as err:
+    print(f"Error: cannot parse {path} as JSON: {err}", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(data, dict):
+    print(f"Error: {path} must contain a JSON object", file=sys.stderr)
+    sys.exit(1)
+
+if "herdr-role" not in data:
+    sys.exit(0)
+
+current_hash = digest(data["herdr-role"])
+expected_hash = digest(expected_entry)
+if current_hash == expected_hash or (old_hash and current_hash == old_hash):
+    sys.exit(0)
+
+print(
+    f"Error: {path} already has a customized 'herdr-role' hook entry; move or remove it before installing",
+    file=sys.stderr,
+)
+sys.exit(1)
+PY
+}
+
+install_agy_hooks_json() {
+  local temp="${agy_hooks_json_target}.new.$$"
+  python3 - "$agy_hooks_json_target" "$temp" <<'PY'
+import json, os, sys
+
+target, temp = sys.argv[1], sys.argv[2]
+data = {}
+if os.path.exists(target):
+    with open(target, encoding="utf-8") as fh:
+        data = json.load(fh)
+
+data["herdr-role"] = {
+    "SessionStart": [
+        {
+            "type": "command",
+            "command": "./hooks/herdr-role-inject.sh",
+            "timeout": 10,
+        }
+    ]
+}
+
+with open(temp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+PY
+  mv -f -- "$temp" "$agy_hooks_json_target"
+}
+
+remove_agy_hooks_json() {
+  local expected_hash=$1 created_by_installer=$2
+  [[ -e $agy_hooks_json_target ]] || return 0
+  if [[ -z $expected_hash ]]; then
+    printf 'Leaving unmanaged Antigravity hooks config in place: %s\n' "$agy_hooks_json_target" >&2
+    return 1
+  fi
+  local temp="${agy_hooks_json_target}.new.$$"
+  python3 - "$agy_hooks_json_target" "$temp" "$expected_hash" "$created_by_installer" <<'PY'
+import hashlib, json, os, sys
+
+target, temp, expected_hash, created = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+
+def digest(obj):
+    return hashlib.sha256(
+        json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+try:
+    with open(target, encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception as err:
+    print(f"Leaving unreadable hooks config in place: {target} ({err})", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(data, dict) or "herdr-role" not in data:
+    sys.exit(0)
+
+if digest(data["herdr-role"]) != expected_hash:
+    print(f"Leaving modified 'herdr-role' hook entry in place: {target}", file=sys.stderr)
+    sys.exit(1)
+
+del data["herdr-role"]
+if not data and created == "1":
+    os.remove(target)
+    print(f"Removed {target}")
+else:
+    with open(temp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(temp, target)
+    print(f"Removed 'herdr-role' entry from {target}")
+PY
+}
+
 resolve_sources() {
-  local source_dir=$script_dir
-  if [[ -n $source_dir && -s $source_dir/shell/herdr-agent.bash && -s $source_dir/codex/coordinator-prompt.md ]]; then
-    resolved_source_dir=$source_dir
-    return 0
+  local source_dir=$script_dir all_present=1 path
+  if [[ -n $source_dir ]]; then
+    for path in "${source_files[@]}"; do
+      if [[ ! -s $source_dir/$path ]]; then
+        all_present=0
+        break
+      fi
+    done
+    if (( all_present )); then
+      resolved_source_dir=$source_dir
+      return 0
+    fi
   fi
 
   command -v curl >/dev/null 2>&1 || fail "curl is required to download setup files; install curl or run install.sh from a repository checkout"
 
-  local download_dir repository ref path
+  local download_dir repository ref dest
   download_dir=$(mktemp -d "${TMPDIR:-/tmp}/herdr-agent-install.XXXXXXXX") || fail "cannot create a temporary download directory"
   temporary_source_dir=$download_dir
   repository=${HERDR_AGENT_REPOSITORY:-isvoboda/team}
   ref=${HERDR_AGENT_REF:-main}
 
-  for path in shell/herdr-agent.bash codex/coordinator-prompt.md; do
+  for path in "${source_files[@]}"; do
+    dest="$download_dir/$path"
+    mkdir -p "$(dirname -- "$dest")"
     curl --fail --silent --show-error --location \
       "https://raw.githubusercontent.com/${repository}/${ref}/${path}" \
-      --output "$download_dir/${path##*/}" || {
+      --output "$dest" || {
         rm -rf -- "$download_dir"
         temporary_source_dir=''
         fail "could not download $path from $repository at $ref"
       }
-    [[ -s $download_dir/${path##*/} ]] || {
+    [[ -s $dest ]] || {
       rm -rf -- "$download_dir"
       temporary_source_dir=''
       fail "downloaded file is empty: $path"
     }
   done
 
-  # Install from a flat temporary directory while retaining the expected names.
-  mkdir -p "$download_dir/shell" "$download_dir/codex"
-  mv -- "$download_dir/herdr-agent.bash" "$download_dir/shell/herdr-agent.bash"
-  mv -- "$download_dir/coordinator-prompt.md" "$download_dir/codex/coordinator-prompt.md"
   resolved_source_dir=$download_dir
 }
 
 install_setup() {
-  local old_shell_hash old_prompt_hash old_line_added line_added=0
-  local shell_hash prompt_hash
+  local old_shell_hash old_codex_prompt_hash old_agy_prompt_hash
+  local old_agy_hook_script_hash old_agy_skill_hash old_agy_hook_entry_hash
+  local old_line_added old_hooks_created
+  local line_added=0 hooks_created=0
+  local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash agy_hook_entry_hash_val
 
   resolve_sources
   local repo_dir=$resolved_source_dir
@@ -115,19 +278,42 @@ install_setup() {
     trap cleanup_sources EXIT
   fi
 
-  [[ -f $repo_dir/shell/herdr-agent.bash ]] || fail "launcher source is missing"
-  [[ -f $repo_dir/codex/coordinator-prompt.md ]] || fail "coordinator prompt is missing"
+  local path
+  for path in "${source_files[@]}"; do
+    [[ -f $repo_dir/$path ]] || fail "source file is missing: $path"
+  done
   command -v sha256sum >/dev/null || fail "sha256sum is required"
+  command -v python3 >/dev/null || fail "python3 is required"
 
   old_shell_hash=$(manifest_value shell_sha256)
-  old_prompt_hash=$(manifest_value prompt_sha256)
+  old_codex_prompt_hash=$(manifest_value prompt_sha256)
+  old_agy_prompt_hash=$(manifest_value agy_prompt_sha256)
+  old_agy_hook_script_hash=$(manifest_value agy_hook_script_sha256)
+  old_agy_skill_hash=$(manifest_value agy_skill_sha256)
+  old_agy_hook_entry_hash=$(manifest_value agy_hook_entry_sha256)
   old_line_added=$(manifest_value bashrc_line_added)
-  check_replaceable "$repo_dir/shell/herdr-agent.bash" "$shell_target" "$old_shell_hash"
-  check_replaceable "$repo_dir/codex/coordinator-prompt.md" "$prompt_target" "$old_prompt_hash"
+  old_hooks_created=$(manifest_value agy_hooks_json_created)
 
-  mkdir -p "$role_dir"
-  copy_managed_file "$repo_dir/shell/herdr-agent.bash" "$shell_target"
-  copy_managed_file "$repo_dir/codex/coordinator-prompt.md" "$prompt_target"
+  check_replaceable "$repo_dir/shell/herdr-agent.bash" "$shell_target" "$old_shell_hash"
+  check_replaceable "$repo_dir/codex/coordinator-prompt.md" "$codex_prompt_target" "$old_codex_prompt_hash"
+  check_replaceable "$repo_dir/agy/coordinator-prompt.md" "$agy_prompt_target" "$old_agy_prompt_hash"
+  check_replaceable "$repo_dir/agy/herdr-role-inject.sh" "$agy_hook_script_target" "$old_agy_hook_script_hash"
+  check_replaceable "$repo_dir/agy/skills/herdr-core/SKILL.md" "$agy_skill_target" "$old_agy_skill_hash"
+  check_agy_hooks_json "$old_agy_hook_entry_hash"
+
+  if [[ ! -e $agy_hooks_json_target ]]; then
+    hooks_created=1
+  elif [[ $old_hooks_created == 1 ]]; then
+    hooks_created=1
+  fi
+
+  mkdir -p "$role_dir" "$agy_hooks_dir" "$agy_skill_dir"
+  copy_managed_file "$repo_dir/shell/herdr-agent.bash" "$shell_target" 644
+  copy_managed_file "$repo_dir/codex/coordinator-prompt.md" "$codex_prompt_target" 644
+  copy_managed_file "$repo_dir/agy/coordinator-prompt.md" "$agy_prompt_target" 644
+  copy_managed_file "$repo_dir/agy/herdr-role-inject.sh" "$agy_hook_script_target" 755
+  copy_managed_file "$repo_dir/agy/skills/herdr-core/SKILL.md" "$agy_skill_target" 644
+  install_agy_hooks_json
 
   if [[ ! -f $bashrc ]]; then
     touch "$bashrc"
@@ -143,17 +329,27 @@ install_setup() {
   fi
 
   shell_hash=$(hash_file "$shell_target")
-  prompt_hash=$(hash_file "$prompt_target")
+  codex_prompt_hash=$(hash_file "$codex_prompt_target")
+  agy_prompt_hash=$(hash_file "$agy_prompt_target")
+  agy_hook_script_hash=$(hash_file "$agy_hook_script_target")
+  agy_skill_hash=$(hash_file "$agy_skill_target")
+  agy_hook_entry_hash_val=$(agy_hook_entry_hash)
+
   local temp_manifest="${manifest}.new.$$"
   {
-    printf 'version=1\n'
+    printf 'version=2\n'
     printf 'shell_sha256=%s\n' "$shell_hash"
-    printf 'prompt_sha256=%s\n' "$prompt_hash"
+    printf 'prompt_sha256=%s\n' "$codex_prompt_hash"
+    printf 'agy_prompt_sha256=%s\n' "$agy_prompt_hash"
+    printf 'agy_hook_script_sha256=%s\n' "$agy_hook_script_hash"
+    printf 'agy_skill_sha256=%s\n' "$agy_skill_hash"
+    printf 'agy_hook_entry_sha256=%s\n' "$agy_hook_entry_hash_val"
+    printf 'agy_hooks_json_created=%s\n' "$hooks_created"
     printf 'bashrc_line_added=%s\n' "$line_added"
   } > "$temp_manifest"
   mv -f -- "$temp_manifest" "$manifest"
 
-  printf 'Installed herdr-agent for %s. Open a new Bash shell or source ~/.bashrc.\n' "${USER:-current user}"
+  printf 'Installed herdr-agent (codex + agy) for %s. Open a new Bash shell or source ~/.bashrc.\n' "${USER:-current user}"
 }
 
 remove_managed_file() {
@@ -177,15 +373,28 @@ remove_managed_file() {
 uninstall_setup() {
   [[ -r $manifest ]] || fail "no install manifest found at $manifest; nothing will be removed"
   command -v sha256sum >/dev/null || fail "sha256sum is required"
+  command -v python3 >/dev/null || fail "python3 is required"
 
   local keep_manifest=0
-  local shell_hash prompt_hash line_added
+  local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash
+  local agy_hook_entry_hash_val hooks_created line_added
   shell_hash=$(manifest_value shell_sha256)
-  prompt_hash=$(manifest_value prompt_sha256)
+  codex_prompt_hash=$(manifest_value prompt_sha256)
+  agy_prompt_hash=$(manifest_value agy_prompt_sha256)
+  agy_hook_script_hash=$(manifest_value agy_hook_script_sha256)
+  agy_skill_hash=$(manifest_value agy_skill_sha256)
+  agy_hook_entry_hash_val=$(manifest_value agy_hook_entry_sha256)
+  hooks_created=$(manifest_value agy_hooks_json_created)
   line_added=$(manifest_value bashrc_line_added)
 
   remove_managed_file "$shell_target" "$shell_hash" || keep_manifest=1
-  remove_managed_file "$prompt_target" "$prompt_hash" || keep_manifest=1
+  remove_managed_file "$codex_prompt_target" "$codex_prompt_hash" || keep_manifest=1
+  remove_managed_file "$agy_prompt_target" "$agy_prompt_hash" || keep_manifest=1
+  remove_managed_file "$agy_hook_script_target" "$agy_hook_script_hash" || keep_manifest=1
+  remove_managed_file "$agy_skill_target" "$agy_skill_hash" || keep_manifest=1
+  if [[ -n $agy_hook_entry_hash_val ]]; then
+    remove_agy_hooks_json "$agy_hook_entry_hash_val" "${hooks_created:-0}" || keep_manifest=1
+  fi
 
   if [[ $line_added == 1 && -f $bashrc ]]; then
     if grep -Fqx -- "$source_line" "$bashrc"; then
@@ -202,6 +411,9 @@ uninstall_setup() {
 
   rmdir "$role_dir" 2>/dev/null || true
   rmdir "$config_dir/roles" 2>/dev/null || true
+  rmdir "$agy_hooks_dir" 2>/dev/null || true
+  rmdir "$agy_skill_dir" 2>/dev/null || true
+  rmdir "$gemini_config_dir/skills" 2>/dev/null || true
   if (( keep_manifest )); then
     printf 'Some files were changed; keeping manifest at %s\n' "$manifest" >&2
   else
