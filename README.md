@@ -13,6 +13,7 @@ credentials do not belong here.
 | `shell/herdr-agent.bash` | `~/.config/herdr/shell.bash` (or sourced from it) | Bash entry point. `herdr-agent <codex\|agy> [task...]` starts the coordinator; other harnesses use explicit CLI-specific branches. |
 | `codex/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/codex.md` | Coordinator role loaded by the launcher for a Codex session. It does not change ordinary Codex sessions. |
 | `agy/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/agy.md` | Coordinator role injected into an Antigravity CLI (`agy`) session started via `herdr-agent agy`. |
+| *(unmanaged, optional)* | `~/.config/herdr/roles/<role>/local.md` | Optional machine-local addendum appended to the role prompt for all harnesses (never overwritten or removed by `install.sh`). Suitable for private machine/helper notes. |
 | `agy/herdr-role-inject.sh` | `~/.gemini/config/hooks/herdr-role-inject.sh` (registered in `~/.gemini/config/hooks.json`) | `SessionStart` hook for Antigravity CLI. Injects `$HERDR_ROLE_FILE` as a `systemMessage` only when launched via `herdr-agent agy`. |
 | `agy/skills/herdr-core/SKILL.md` | `~/.gemini/config/skills/herdr-core/SKILL.md` | Global Antigravity skill that points ordinary `agy` sessions at live `hc --skill` / `herdr-app --skill` docs when working with Herdr Core. |
 | Herdr Core's own `hc --skill` output | Supplied/read at runtime, not copied here | Version-matched operating instructions for creating and managing helper sessions through Herdr Core. |
@@ -51,9 +52,10 @@ Antigravity CLI does not have a `--append-system-prompt` flag, so `herdr-agent a
 uses a session-scoped `SessionStart` hook (`herdr-role` in
 `~/.gemini/config/hooks.json` running `~/.gemini/config/hooks/herdr-role-inject.sh`):
 
-- `herdr-agent agy` passes `HERDR_ROLE_FILE=<path>` for that invocation only.
+- `herdr-agent agy` passes `HERDR_ROLE_FILE=<path>` (and `HERDR_ROLE_LOCAL_FILE=<path>` when `~/.config/herdr/roles/<role>/local.md` exists) for that invocation only.
 - When `HERDR_ROLE_FILE` is set, the `SessionStart` hook injects the role file
-  as a `systemMessage`, preserving Antigravity's built-in system prompt.
+  (plus any optional local addendum) as a `systemMessage`, preserving
+  Antigravity's built-in system prompt.
 - Ordinary `agy` sessions started without `herdr-agent` do not set
   `HERDR_ROLE_FILE`, so the hook emits `{}` and leaves them untouched.
 - Because Antigravity's default terminal sandbox isolates `$HC_TERMINAL_SOCKET`

@@ -24,6 +24,17 @@ _herdr_agent_role_file() {
   return 1
 }
 
+_herdr_agent_local_role_file() {
+  local role=$1
+  local candidate="$HOME/.config/herdr/roles/$role/local.md"
+
+  if [[ -r $candidate && -s $candidate ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  return 1
+}
+
 _herdr_agent_title() {
   local title=$1
 
@@ -99,7 +110,7 @@ PY
 }
 
 herdr-agent() {
-  local harness role role_file role_instructions task_prompt='' title codex_config agy_settings
+  local harness role role_file local_role_file role_instructions local_instructions task_prompt='' title codex_config agy_settings
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
@@ -109,7 +120,8 @@ Usage: herdr-agent <codex|claude|pi|agy> [task ...]
 Start the selected harness with the default coordinator role. A task is optional.
 Choose another role with --role.
 Role instructions are searched in ~/.config/herdr/roles/<role>/<harness>.md, then in
-~/.config/herdr/roles/<role>.md.
+~/.config/herdr/roles/<role>.md. If ~/.config/herdr/roles/<role>/local.md exists and is
+non-empty, it is appended as a machine-local addendum.
 
 The terminal title is set from the task.
 Examples:
@@ -154,6 +166,11 @@ HELP
     return 1
   }
   role_instructions=$(<"$role_file") || return 1
+  local_role_file=$(_herdr_agent_local_role_file "$role" || true)
+  if [[ -n $local_role_file ]]; then
+    local_instructions=$(<"$local_role_file") || return 1
+    role_instructions+=$'\n\n'"$local_instructions"
+  fi
 
   if (( $# > 0 )); then
     task_prompt=$*
@@ -194,9 +211,9 @@ HELP
       _herdr_agy_check_hook || return 1
       agy_settings='{"agentMode":"","enableTerminalSandbox":false}'
       if [[ -n $task_prompt ]]; then
-        HERDR_ROLE_FILE="$role_file" agy --dangerously-skip-permissions --settings="$agy_settings" --prompt-interactive="$task_prompt"
+        HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings" --prompt-interactive="$task_prompt"
       else
-        HERDR_ROLE_FILE="$role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
+        HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
       fi
       ;;
   esac

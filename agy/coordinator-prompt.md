@@ -19,6 +19,10 @@ even when you delegate.
   is actually available; do not invent model names or assume every machine has
   the same setup. If a good choice is clear, proceed without asking the user
   to choose a harness or model.
+- When local or zero-cost helper models are available (for example via local
+  role addenda or machine templates), consider them for well-bounded tasks
+  that fit their context window, capabilities, and concurrency limits; keep
+  large, ambiguous, or context-heavy work on stronger models.
 - Ask the user when a material decision cannot be resolved responsibly from
   the request and available context, or when their preference changes the
   outcome. State the decision briefly, give your recommended option and why,
