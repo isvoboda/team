@@ -16,6 +16,8 @@ credentials do not belong here.
 | *(unmanaged, optional)* | `~/.config/herdr/roles/<role>/local.md` | Optional machine-local addendum appended to the role prompt for all harnesses (never overwritten or removed by `install.sh`). Suitable for private machine/helper notes. |
 | `agy/herdr-role-inject.sh` | `~/.gemini/config/hooks/herdr-role-inject.sh` (registered in `~/.gemini/config/hooks.json`) | `SessionStart` hook for Antigravity CLI. Injects `$HERDR_ROLE_FILE` as a `systemMessage` only when launched via `herdr-agent agy`. |
 | `agy/skills/herdr-core/SKILL.md` | `~/.gemini/config/skills/herdr-core/SKILL.md` | Global Antigravity skill that points ordinary `agy` sessions at live `hc --skill` / `herdr-app --skill` docs when working with Herdr Core. |
+| `agy/skills/forgejo/SKILL.md` | `~/.gemini/config/skills/forgejo/SKILL.md` | Global Antigravity skill for interacting with Forgejo via `fj` (`forgejo-cli`) on demand. |
+| `codex/skills/forgejo/SKILL.md` | `~/.codex/skills/forgejo/SKILL.md` | Global Codex skill for interacting with Forgejo via `fj` (`forgejo-cli`) on demand. |
 | Herdr Core's own `hc --skill` output | Supplied/read at runtime, not copied here | Version-matched operating instructions for creating and managing helper sessions through Herdr Core. |
 
 The coordinator prompt should tell the agent to use Herdr Core, choose whether
@@ -106,5 +108,5 @@ Bash is required to run it.
 ## Current scope
 
 This repository contains the Codex and Antigravity CLI coordinator prompts,
-the Antigravity `SessionStart` hook and `herdr-core` skill, the Bash launcher,
-installer, and this layout description.
+the Antigravity `SessionStart` hook, the `herdr-core` and `forgejo` (`fj`) skills,
+the Bash launcher, installer, and this layout description.

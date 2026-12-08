@@ -16,6 +16,11 @@ agy_hook_script_target="$agy_hooks_dir/herdr-role-inject.sh"
 agy_hooks_json_target="$gemini_config_dir/hooks.json"
 agy_skill_dir="$gemini_config_dir/skills/herdr-core"
 agy_skill_target="$agy_skill_dir/SKILL.md"
+agy_forgejo_skill_dir="$gemini_config_dir/skills/forgejo"
+agy_forgejo_skill_target="$agy_forgejo_skill_dir/SKILL.md"
+codex_config_dir="$HOME/.codex"
+codex_forgejo_skill_dir="$codex_config_dir/skills/forgejo"
+codex_forgejo_skill_target="$codex_forgejo_skill_dir/SKILL.md"
 manifest="$config_dir/team-agent-setup.manifest"
 bashrc="$HOME/.bashrc"
 source_line='[[ -r ~/.config/herdr/shell.bash ]] && source ~/.config/herdr/shell.bash'
@@ -25,9 +30,11 @@ resolved_source_dir=''
 source_files=(
   shell/herdr-agent.bash
   codex/coordinator-prompt.md
+  codex/skills/forgejo/SKILL.md
   agy/coordinator-prompt.md
   agy/herdr-role-inject.sh
   agy/skills/herdr-core/SKILL.md
+  agy/skills/forgejo/SKILL.md
 )
 
 usage() {
@@ -267,10 +274,10 @@ resolve_sources() {
 
 install_setup() {
   local old_shell_hash old_codex_prompt_hash old_agy_prompt_hash
-  local old_agy_hook_script_hash old_agy_skill_hash old_agy_hook_entry_hash
+  local old_agy_hook_script_hash old_agy_skill_hash old_agy_forgejo_skill_hash old_codex_forgejo_skill_hash old_agy_hook_entry_hash
   local old_line_added old_hooks_created
   local line_added=0 hooks_created=0
-  local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash agy_hook_entry_hash_val
+  local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash agy_forgejo_skill_hash codex_forgejo_skill_hash agy_hook_entry_hash_val
 
   resolve_sources
   local repo_dir=$resolved_source_dir
@@ -290,6 +297,8 @@ install_setup() {
   old_agy_prompt_hash=$(manifest_value agy_prompt_sha256)
   old_agy_hook_script_hash=$(manifest_value agy_hook_script_sha256)
   old_agy_skill_hash=$(manifest_value agy_skill_sha256)
+  old_agy_forgejo_skill_hash=$(manifest_value agy_forgejo_skill_sha256)
+  old_codex_forgejo_skill_hash=$(manifest_value codex_forgejo_skill_sha256)
   old_agy_hook_entry_hash=$(manifest_value agy_hook_entry_sha256)
   old_line_added=$(manifest_value bashrc_line_added)
   old_hooks_created=$(manifest_value agy_hooks_json_created)
@@ -299,6 +308,8 @@ install_setup() {
   check_replaceable "$repo_dir/agy/coordinator-prompt.md" "$agy_prompt_target" "$old_agy_prompt_hash"
   check_replaceable "$repo_dir/agy/herdr-role-inject.sh" "$agy_hook_script_target" "$old_agy_hook_script_hash"
   check_replaceable "$repo_dir/agy/skills/herdr-core/SKILL.md" "$agy_skill_target" "$old_agy_skill_hash"
+  check_replaceable "$repo_dir/agy/skills/forgejo/SKILL.md" "$agy_forgejo_skill_target" "$old_agy_forgejo_skill_hash"
+  check_replaceable "$repo_dir/codex/skills/forgejo/SKILL.md" "$codex_forgejo_skill_target" "$old_codex_forgejo_skill_hash"
   check_agy_hooks_json "$old_agy_hook_entry_hash"
 
   if [[ ! -e $agy_hooks_json_target ]]; then
@@ -307,12 +318,14 @@ install_setup() {
     hooks_created=1
   fi
 
-  mkdir -p "$role_dir" "$agy_hooks_dir" "$agy_skill_dir"
+  mkdir -p "$role_dir" "$agy_hooks_dir" "$agy_skill_dir" "$agy_forgejo_skill_dir" "$codex_forgejo_skill_dir"
   copy_managed_file "$repo_dir/shell/herdr-agent.bash" "$shell_target" 644
   copy_managed_file "$repo_dir/codex/coordinator-prompt.md" "$codex_prompt_target" 644
   copy_managed_file "$repo_dir/agy/coordinator-prompt.md" "$agy_prompt_target" 644
   copy_managed_file "$repo_dir/agy/herdr-role-inject.sh" "$agy_hook_script_target" 755
   copy_managed_file "$repo_dir/agy/skills/herdr-core/SKILL.md" "$agy_skill_target" 644
+  copy_managed_file "$repo_dir/agy/skills/forgejo/SKILL.md" "$agy_forgejo_skill_target" 644
+  copy_managed_file "$repo_dir/codex/skills/forgejo/SKILL.md" "$codex_forgejo_skill_target" 644
   install_agy_hooks_json
 
   if [[ ! -f $bashrc ]]; then
@@ -333,6 +346,8 @@ install_setup() {
   agy_prompt_hash=$(hash_file "$agy_prompt_target")
   agy_hook_script_hash=$(hash_file "$agy_hook_script_target")
   agy_skill_hash=$(hash_file "$agy_skill_target")
+  agy_forgejo_skill_hash=$(hash_file "$agy_forgejo_skill_target")
+  codex_forgejo_skill_hash=$(hash_file "$codex_forgejo_skill_target")
   agy_hook_entry_hash_val=$(agy_hook_entry_hash)
 
   local temp_manifest="${manifest}.new.$$"
@@ -343,6 +358,8 @@ install_setup() {
     printf 'agy_prompt_sha256=%s\n' "$agy_prompt_hash"
     printf 'agy_hook_script_sha256=%s\n' "$agy_hook_script_hash"
     printf 'agy_skill_sha256=%s\n' "$agy_skill_hash"
+    printf 'agy_forgejo_skill_sha256=%s\n' "$agy_forgejo_skill_hash"
+    printf 'codex_forgejo_skill_sha256=%s\n' "$codex_forgejo_skill_hash"
     printf 'agy_hook_entry_sha256=%s\n' "$agy_hook_entry_hash_val"
     printf 'agy_hooks_json_created=%s\n' "$hooks_created"
     printf 'bashrc_line_added=%s\n' "$line_added"
@@ -377,12 +394,14 @@ uninstall_setup() {
 
   local keep_manifest=0
   local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash
-  local agy_hook_entry_hash_val hooks_created line_added
+  local agy_forgejo_skill_hash codex_forgejo_skill_hash agy_hook_entry_hash_val hooks_created line_added
   shell_hash=$(manifest_value shell_sha256)
   codex_prompt_hash=$(manifest_value prompt_sha256)
   agy_prompt_hash=$(manifest_value agy_prompt_sha256)
   agy_hook_script_hash=$(manifest_value agy_hook_script_sha256)
   agy_skill_hash=$(manifest_value agy_skill_sha256)
+  agy_forgejo_skill_hash=$(manifest_value agy_forgejo_skill_sha256)
+  codex_forgejo_skill_hash=$(manifest_value codex_forgejo_skill_sha256)
   agy_hook_entry_hash_val=$(manifest_value agy_hook_entry_sha256)
   hooks_created=$(manifest_value agy_hooks_json_created)
   line_added=$(manifest_value bashrc_line_added)
@@ -392,6 +411,12 @@ uninstall_setup() {
   remove_managed_file "$agy_prompt_target" "$agy_prompt_hash" || keep_manifest=1
   remove_managed_file "$agy_hook_script_target" "$agy_hook_script_hash" || keep_manifest=1
   remove_managed_file "$agy_skill_target" "$agy_skill_hash" || keep_manifest=1
+  if [[ -n $agy_forgejo_skill_hash ]]; then
+    remove_managed_file "$agy_forgejo_skill_target" "$agy_forgejo_skill_hash" || keep_manifest=1
+  fi
+  if [[ -n $codex_forgejo_skill_hash ]]; then
+    remove_managed_file "$codex_forgejo_skill_target" "$codex_forgejo_skill_hash" || keep_manifest=1
+  fi
   if [[ -n $agy_hook_entry_hash_val ]]; then
     remove_agy_hooks_json "$agy_hook_entry_hash_val" "${hooks_created:-0}" || keep_manifest=1
   fi
@@ -413,7 +438,10 @@ uninstall_setup() {
   rmdir "$config_dir/roles" 2>/dev/null || true
   rmdir "$agy_hooks_dir" 2>/dev/null || true
   rmdir "$agy_skill_dir" 2>/dev/null || true
+  rmdir "$agy_forgejo_skill_dir" 2>/dev/null || true
   rmdir "$gemini_config_dir/skills" 2>/dev/null || true
+  rmdir "$codex_forgejo_skill_dir" 2>/dev/null || true
+  rmdir "$codex_config_dir/skills" 2>/dev/null || true
   if (( keep_manifest )); then
     printf 'Some files were changed; keeping manifest at %s\n' "$manifest" >&2
   else
