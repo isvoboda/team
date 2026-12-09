@@ -188,9 +188,9 @@ HELP
     codex)
       codex_config=$(_herdr_codex_instructions <<<"$role_instructions") || return 1
       if [[ -n $task_prompt ]]; then
-        codex --no-daemon -c "$codex_config" "$task_prompt"
+        codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config" "$task_prompt"
       else
-        codex --no-daemon -c "$codex_config"
+        codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config"
       fi
       ;;
     claude)
