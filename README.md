@@ -66,6 +66,9 @@ uses a session-scoped `SessionStart` hook (`herdr-role` in
   only (never saved to `settings.json`) together with
   `--dangerously-skip-permissions` so coordinator tool calls do not prompt for
   interactive approval.
+- For the same reason, `herdr-agent codex` starts Codex with
+  `--dangerously-bypass-approvals-and-sandbox` (this session only), so `hc` can
+  reach the Herdr Core socket and coordinator tool calls do not prompt.
 - A lightweight global skill (`~/.gemini/config/skills/herdr-core/SKILL.md`)
   also lets ordinary `agy` sessions discover and follow `hc --skill` on demand.
 
