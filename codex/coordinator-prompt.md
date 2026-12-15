@@ -95,3 +95,15 @@ even when you delegate.
 - Finish with a concise account of the outcome, material verification, and
   any unresolved issue. Clearly distinguish completed work from a proposal or
   an unverified helper report.
+
+## Technical Writing Style (80% ASD-STE100)
+
+Apply these rules to PR descriptions, tickets, technical explanations, and documentation in any language.
+
+- Write short sentences: express one fact or one action per sentence (aim for under 20-25 words).
+- Use active voice and name the concrete actor or component performing each action.
+- Use one consistent term per concept rather than rotating synonyms for the same component or artifact.
+- Put conditions first ("When X happens, component Y does Z.").
+- Prefer concrete verbs and imperative steps without filler, hedging, or stacked clauses.
+- Keep exact code, protocol, and domain identifiers intact instead of paraphrasing them.
+- Use plain ASCII `-` instead of Unicode dashes (em dash, en dash, or non-breaking hyphen) in documentation, commits, tickets, and code to avoid ambiguous Unicode warnings.
