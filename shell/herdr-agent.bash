@@ -79,11 +79,11 @@ _herdr_agy_check_hook() {
   local hook_script="$HOME/.gemini/config/hooks/herdr-role-inject.sh"
 
   if [[ ! -x $hook_script ]]; then
-    printf 'Antigravity role hook script is missing or not executable: %s (re-run install.sh)\n' "$hook_script" >&2
+    printf 'Cannot execute the Antigravity role hook at %s. Run install.sh again.\n' "$hook_script" >&2
     return 1
   fi
   if [[ ! -r $hooks_json ]]; then
-    printf 'Antigravity hooks configuration is missing: %s (re-run install.sh)\n' "$hooks_json" >&2
+    printf 'Cannot read the Antigravity hooks configuration at %s. Run install.sh again.\n' "$hooks_json" >&2
     return 1
   fi
 
@@ -104,7 +104,7 @@ try:
     if not isinstance(handlers, list) or not handlers:
         raise ValueError("'herdr-role' has no SessionStart handlers")
 except (OSError, ValueError) as error:
-    print(f"Invalid Antigravity hooks configuration ({path}): {error} (re-run install.sh)", file=sys.stderr)
+    print(f"Invalid Antigravity hooks configuration ({path}): {error}. Run install.sh again.", file=sys.stderr)
     sys.exit(1)
 PY
 }
@@ -117,13 +117,19 @@ herdr-agent() {
 Usage: herdr-agent <codex|claude|pi|agy> [task ...]
        herdr-agent <codex|claude|pi|agy> --role <role> [task ...]
 
-Start the selected harness with the default coordinator role. A task is optional.
-Choose another role with --role.
-Role instructions are searched in ~/.config/herdr/roles/<role>/<harness>.md, then in
-~/.config/herdr/roles/<role>.md. If ~/.config/herdr/roles/<role>/local.md exists and is
-non-empty, it is appended as a machine-local addendum.
+Start the selected harness. The default role is coordinator.
+To select another role, use --role <role>. The task is optional.
 
-The terminal title is set from the task.
+The launcher first checks ~/.config/herdr/roles/<role>/<harness>.md.
+If the file is missing, empty, or unreadable, the launcher checks
+~/.config/herdr/roles/<role>.md.
+
+If ~/.config/herdr/roles/<role>/local.md is readable and contains data,
+the launcher appends its instructions to the role.
+
+If you specify a task, the launcher uses it for the terminal title.
+Otherwise, the title shows the harness and role.
+
 Examples:
   herdr-agent codex
   herdr-agent agy
@@ -162,7 +168,7 @@ HELP
     return 127
   fi
   role_file=$(_herdr_agent_role_file "$harness" "$role") || {
-    printf 'Instructions for role %s and harness %s were not found.\n' "$role" "$harness" >&2
+    printf 'Cannot find instructions for role %s and harness %s.\n' "$role" "$harness" >&2
     return 1
   }
   role_instructions=$(<"$role_file") || return 1
@@ -175,7 +181,7 @@ HELP
   if (( $# > 0 )); then
     task_prompt=$*
     title=$(_herdr_task_title <<<"$task_prompt") || {
-      printf 'Error: could not create a terminal title.\n' >&2
+      printf 'Error: Cannot create the terminal title.\n' >&2
       return 1
     }
   else

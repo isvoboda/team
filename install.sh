@@ -41,11 +41,11 @@ usage() {
   cat <<'HELP'
 Usage: install.sh [install|uninstall]
 
-With no command, install the Herdr coordinator launcher, prompts, and
-Antigravity CLI hook/skill for the current Linux user. Uninstall leaves files
-alone if they were modified after installation.
+By default, install.sh installs herdr-agent for the current Linux user.
+It installs the launcher, coordinator prompts, skills, and Antigravity CLI hook.
+The uninstall command keeps files that you changed after installation.
 
-Install the latest version directly from GitHub with:
+To install from the main branch on GitHub, run this command.
   curl -fsSL https://raw.githubusercontent.com/isvoboda/team/main/install.sh | bash
 HELP
 }
@@ -81,7 +81,7 @@ check_replaceable() {
   if [[ $current_hash == "$source_hash" || ( -n $old_hash && $current_hash == "$old_hash" ) ]]; then
     return 0
   fi
-  fail "$target already exists and differs from the managed version; move it aside before installing"
+  fail "$target differs from the managed version. Move it before installation."
 }
 
 copy_managed_file() {
@@ -149,7 +149,7 @@ if current_hash == expected_hash or (old_hash and current_hash == old_hash):
     sys.exit(0)
 
 print(
-    f"Error: {path} already has a customized 'herdr-role' hook entry; move or remove it before installing",
+    f"Error: {path} contains a custom 'herdr-role' entry. Move or remove it before installation.",
     file=sys.stderr,
 )
 sys.exit(1)
@@ -188,7 +188,7 @@ remove_agy_hooks_json() {
   local expected_hash=$1 created_by_installer=$2
   [[ -e $agy_hooks_json_target ]] || return 0
   if [[ -z $expected_hash ]]; then
-    printf 'Leaving unmanaged Antigravity hooks config in place: %s\n' "$agy_hooks_json_target" >&2
+    printf 'Keeping unmanaged Antigravity hooks configuration: %s\n' "$agy_hooks_json_target" >&2
     return 1
   fi
   local temp="${agy_hooks_json_target}.new.$$"
@@ -206,14 +206,14 @@ try:
     with open(target, encoding="utf-8") as fh:
         data = json.load(fh)
 except Exception as err:
-    print(f"Leaving unreadable hooks config in place: {target} ({err})", file=sys.stderr)
+    print(f"Keeping unreadable hooks configuration: {target} ({err})", file=sys.stderr)
     sys.exit(1)
 
 if not isinstance(data, dict) or "herdr-role" not in data:
     sys.exit(0)
 
 if digest(data["herdr-role"]) != expected_hash:
-    print(f"Leaving modified 'herdr-role' hook entry in place: {target}", file=sys.stderr)
+    print(f"Keeping modified 'herdr-role' entry in {target}", file=sys.stderr)
     sys.exit(1)
 
 del data["herdr-role"]
@@ -244,7 +244,7 @@ resolve_sources() {
     fi
   fi
 
-  command -v curl >/dev/null 2>&1 || fail "curl is required to download setup files; install curl or run install.sh from a repository checkout"
+  command -v curl >/dev/null 2>&1 || fail "Cannot download files without curl. Install curl or run install.sh from a complete checkout."
 
   local download_dir repository ref dest
   download_dir=$(mktemp -d "${TMPDIR:-/tmp}/herdr-agent-install.XXXXXXXX") || fail "cannot create a temporary download directory"
@@ -289,8 +289,8 @@ install_setup() {
   for path in "${source_files[@]}"; do
     [[ -f $repo_dir/$path ]] || fail "source file is missing: $path"
   done
-  command -v sha256sum >/dev/null || fail "sha256sum is required"
-  command -v python3 >/dev/null || fail "python3 is required"
+  command -v sha256sum >/dev/null || fail "Cannot find sha256sum in PATH."
+  command -v python3 >/dev/null || fail "Cannot find python3 in PATH."
 
   old_shell_hash=$(manifest_value shell_sha256)
   old_codex_prompt_hash=$(manifest_value prompt_sha256)
@@ -375,12 +375,12 @@ remove_managed_file() {
     return 0
   fi
   if [[ -z $expected_hash ]]; then
-    printf 'Leaving unmanaged file in place: %s\n' "$target" >&2
+    printf 'Keeping unmanaged file: %s\n' "$target" >&2
     return 1
   fi
   current_hash=$(hash_file "$target")
   if [[ $current_hash != "$expected_hash" ]]; then
-    printf 'Leaving modified file in place: %s\n' "$target" >&2
+    printf 'Keeping modified file: %s\n' "$target" >&2
     return 1
   fi
   rm -- "$target"
@@ -388,9 +388,9 @@ remove_managed_file() {
 }
 
 uninstall_setup() {
-  [[ -r $manifest ]] || fail "no install manifest found at $manifest; nothing will be removed"
-  command -v sha256sum >/dev/null || fail "sha256sum is required"
-  command -v python3 >/dev/null || fail "python3 is required"
+  [[ -r $manifest ]] || fail "Cannot read the manifest at $manifest. No files removed."
+  command -v sha256sum >/dev/null || fail "Cannot find sha256sum in PATH."
+  command -v python3 >/dev/null || fail "Cannot find python3 in PATH."
 
   local keep_manifest=0
   local shell_hash codex_prompt_hash agy_prompt_hash agy_hook_script_hash agy_skill_hash
@@ -429,7 +429,7 @@ uninstall_setup() {
       rm -- "$temp_bashrc"
       printf 'Removed the launcher source line from %s\n' "$bashrc"
     else
-      printf 'Leaving changed Bash configuration alone: %s\n' "$bashrc" >&2
+      printf 'Cannot find the launcher line. Keeping Bash configuration: %s\n' "$bashrc" >&2
       keep_manifest=1
     fi
   fi
@@ -443,10 +443,10 @@ uninstall_setup() {
   rmdir "$codex_forgejo_skill_dir" 2>/dev/null || true
   rmdir "$codex_config_dir/skills" 2>/dev/null || true
   if (( keep_manifest )); then
-    printf 'Some files were changed; keeping manifest at %s\n' "$manifest" >&2
+    printf 'Uninstall incomplete. Keeping the manifest at %s\n' "$manifest" >&2
   else
     rm -- "$manifest"
-    printf 'Uninstalled herdr-agent. Other Herdr configuration was left untouched.\n'
+    printf 'Uninstalled herdr-agent. Kept other Herdr settings.\n'
   fi
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Drain stdin sent by Antigravity hooks to avoid broken pipes.
+# Read all input from Antigravity to prevent a broken pipe.
 cat >/dev/null || true
 
 role_file="${HERDR_ROLE_FILE:-}"
