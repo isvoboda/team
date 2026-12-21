@@ -36,16 +36,18 @@ whether the installer added the line or created `hooks.json`.
    For Antigravity, run `command -v agy`.
 3. Read the installed Herdr Core manual with `hc --skill`.
 4. Run `herdr-agent codex` or `herdr-agent agy`.
-   To supply an initial task, add it after the harness name.
+   To name the agent, add the name after the harness or the role option.
 
 ```sh
-herdr-agent agy "Review the deployment plan"
+herdr-agent agy "Deployment"
+herdr-agent codex --role coordinator "API Review"
 ```
 
 The launcher checks the harness and loads the `coordinator` role by default.
 To select another role, use `--role <role>` after the harness name.
-The launcher passes the task as one prompt and uses it for the terminal title.
-Without a task, the title shows the harness and role.
+The launcher uses the agent name as the terminal title in Herdr.
+Without a name, the title shows the harness and role.
+The launcher sends no initial message. Enter the first task after the agent starts.
 
 The coordinator uses Herdr Core to manage helpers. It decides when to delegate
 and selects a harness and model for each helper. It checks the results and
@@ -91,8 +93,7 @@ The launcher adds the role only to the current session.
 
 The launcher reads the current `developer_instructions` through the Codex
 app-server method `config/read`. If the launcher cannot read the configuration,
-it stops. Otherwise, it appends the role instructions and passes the optional
-task as the first user message. It preserves the Codex configuration files.
+it stops. Otherwise, it appends the role instructions. It preserves the Codex configuration files.
 
 For this session, the launcher passes `--no-daemon` and
 `--dangerously-bypass-approvals-and-sandbox`. Codex skips approval prompts

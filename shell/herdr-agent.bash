@@ -1,10 +1,9 @@
-_herdr_task_title() {
+_herdr_agent_name() {
   python3 -c '
 import sys
 
 text = " ".join("".join(c for c in sys.stdin.read() if c.isprintable()).split())
-title = text[:56].rstrip() + ("…" if len(text) > 56 else "")
-print(title)
+print(text)
 '
 }
 
@@ -110,15 +109,15 @@ PY
 }
 
 herdr-agent() {
-  local harness role role_file local_role_file role_instructions local_instructions task_prompt='' title codex_config agy_settings
+  local harness role role_file local_role_file role_instructions local_instructions agent_name codex_config agy_settings
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
-Usage: herdr-agent <codex|claude|pi|agy> [task ...]
-       herdr-agent <codex|claude|pi|agy> --role <role> [task ...]
+Usage: herdr-agent <codex|claude|pi|agy> [name ...]
+       herdr-agent <codex|claude|pi|agy> --role <role> [name ...]
 
 Start the selected harness. The default role is coordinator.
-To select another role, use --role <role>. The task is optional.
+To select another role, use --role <role>. The agent name is optional.
 
 The launcher first checks ~/.config/herdr/roles/<role>/<harness>.md.
 If the file is missing, empty, or unreadable, the launcher checks
@@ -127,20 +126,21 @@ If the file is missing, empty, or unreadable, the launcher checks
 If ~/.config/herdr/roles/<role>/local.md is readable and contains data,
 the launcher appends its instructions to the role.
 
-If you specify a task, the launcher uses it for the terminal title.
-Otherwise, the title shows the harness and role.
+The launcher uses the agent name as the terminal title.
+Without a name, the title shows the harness and role.
+Enter the first task after the agent starts.
 
 Examples:
   herdr-agent codex
   herdr-agent agy
-  herdr-agent agy "Review the deployment plan"
-  herdr-agent codex --role reviewer "Review the latest changes"
+  herdr-agent agy "Deployment"
+  herdr-agent codex --role reviewer "API Review"
 HELP
     return 0
   fi
 
   if (( $# < 1 )); then
-    printf 'Usage: herdr-agent <codex|claude|pi|agy> [task ...] (see --help)\n' >&2
+    printf 'Usage: herdr-agent <codex|claude|pi|agy> [name ...] (see --help)\n' >&2
     return 2
   fi
 
@@ -178,49 +178,28 @@ HELP
     role_instructions+=$'\n\n'"$local_instructions"
   fi
 
+  agent_name="$harness · $role"
   if (( $# > 0 )); then
-    task_prompt=$*
-    title=$(_herdr_task_title <<<"$task_prompt") || {
-      printf 'Error: Cannot create the terminal title.\n' >&2
-      return 1
-    }
-  else
-    title="$harness · $role"
+    agent_name=$(_herdr_agent_name <<<"$*") || return 1
+    if [[ -z $agent_name ]]; then
+      printf 'The agent name must contain visible characters.\n' >&2
+      return 2
+    fi
   fi
-
-  _herdr_agent_title "$title"
+  _herdr_agent_title "$agent_name"
 
   case $harness in
     codex)
       codex_config=$(_herdr_codex_instructions <<<"$role_instructions") || return 1
-      if [[ -n $task_prompt ]]; then
-        codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config" "$task_prompt"
-      else
-        codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config"
-      fi
+      codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config"
       ;;
-    claude)
-      if [[ -n $task_prompt ]]; then
-        claude --append-system-prompt "$role_instructions" -- "$task_prompt"
-      else
-        claude --append-system-prompt "$role_instructions"
-      fi
-      ;;
-    pi)
-      if [[ -n $task_prompt ]]; then
-        pi --append-system-prompt "$role_instructions" -- "$task_prompt"
-      else
-        pi --append-system-prompt "$role_instructions"
-      fi
+    claude|pi)
+      "$harness" --append-system-prompt "$role_instructions"
       ;;
     agy)
       _herdr_agy_check_hook || return 1
       agy_settings='{"agentMode":"","enableTerminalSandbox":false}'
-      if [[ -n $task_prompt ]]; then
-        HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings" --prompt-interactive="$task_prompt"
-      else
-        HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
-      fi
+      HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
       ;;
   esac
 }
