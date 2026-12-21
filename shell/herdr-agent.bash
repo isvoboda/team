@@ -109,7 +109,7 @@ PY
 }
 
 herdr-agent() {
-  local harness role role_file local_role_file role_instructions local_instructions agent_name codex_config agy_settings
+  local harness role role_file local_role_file role_instructions local_instructions profile_file agent_name codex_config agy_settings
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
@@ -124,7 +124,8 @@ If the file is missing, empty, or unreadable, the launcher checks
 ~/.config/herdr/roles/<role>.md.
 
 If ~/.config/herdr/roles/<role>/local.md is readable and contains data,
-the launcher appends its instructions to the role.
+the launcher appends its instructions to the role. It then loads nonempty
+*.md files from ~/.config/herdr/roles/<role>/profiles/ in filename order.
 
 The launcher uses the agent name as the terminal title.
 Without a name, the title shows the harness and role.
@@ -178,6 +179,14 @@ HELP
     role_instructions+=$'\n\n'"$local_instructions"
   fi
 
+  # All harnesses use the same optional private profiles for this role.
+  for profile_file in "$HOME/.config/herdr/roles/$role/profiles/"*.md; do
+    if [[ -f $profile_file && -r $profile_file && -s $profile_file ]]; then
+      local_instructions=$(<"$profile_file") || return 1
+      role_instructions+=$'\n\n'"$local_instructions"
+    fi
+  done
+
   agent_name="$harness · $role"
   if (( $# > 0 )); then
     agent_name=$(_herdr_agent_name <<<"$*") || return 1
@@ -199,7 +208,7 @@ HELP
     agy)
       _herdr_agy_check_hook || return 1
       agy_settings='{"agentMode":"","enableTerminalSandbox":false}'
-      HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" agy --dangerously-skip-permissions --settings="$agy_settings"
+      HERDR_ROLE_FILE="$role_file" HERDR_ROLE_LOCAL_FILE="$local_role_file" HERDR_ROLE_PROFILE_DIR="$HOME/.config/herdr/roles/$role/profiles" agy --dangerously-skip-permissions --settings="$agy_settings"
       ;;
   esac
 }

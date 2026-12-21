@@ -63,17 +63,24 @@ decision, it explains the options and recommends one.
 | `codex/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/codex.md` | Defines the coordinator role for Codex. |
 | `agy/coordinator-prompt.md` | `~/.config/herdr/roles/coordinator/agy.md` | Defines the coordinator role for Antigravity. |
 | Optional local file | `~/.config/herdr/roles/<role>/local.md` | Adds private instructions for all harnesses that use this role. |
+| Optional profiles | `~/.config/herdr/roles/<role>/profiles/*.md` | Add private environment instructions after `local.md`. |
 | `agy/herdr-role-inject.sh` | `~/.gemini/config/hooks/herdr-role-inject.sh` | Supplies role instructions to Antigravity at session start. |
 | `agy/skills/herdr-core/SKILL.md` | `~/.gemini/config/skills/herdr-core/SKILL.md` | Directs Antigravity to `hc --skill` and `herdr-app --skill`. |
 | `agy/skills/forgejo/SKILL.md` | `~/.gemini/config/skills/forgejo/SKILL.md` | Guides Antigravity when it uses `fj` (`forgejo-cli`). |
 | `codex/skills/forgejo/SKILL.md` | `~/.codex/skills/forgejo/SKILL.md` | Guides Codex when it uses `fj` (`forgejo-cli`). |
 | `hc --skill` | Installed Herdr Core CLI | Provides the manual for the installed version at runtime. |
 
-## Optional local instructions
+## Optional environment profiles
 
 Keep machine paths, host names, container names, and credentials out of this
 public repository. Use `local.md` for private notes about machines and helpers.
-The installer never overwrites or removes `local.md`.
+The installer never overwrites or removes `local.md` or profile files.
+
+To describe how to select and access environments, add Markdown files to
+`~/.config/herdr/roles/coordinator/profiles/`. At the start of each session,
+the role instructions come first, followed by any instructions in `local.md`.
+The launcher and the Antigravity hook load nonempty `*.md` profiles in filename
+order. Profiles provide instructions. They do not switch environments.
 
 ## How each harness loads the role
 
@@ -104,10 +111,10 @@ and disables its sandbox so `hc` can reach the Herdr Core socket.
 The installer registers the `herdr-role` hook in `~/.gemini/config/hooks.json`.
 Antigravity runs `~/.gemini/config/hooks/herdr-role-inject.sh` on `SessionStart`.
 
-For this session, the launcher sets `HERDR_ROLE_FILE` and `HERDR_ROLE_LOCAL_FILE`.
-Without a readable, nonempty local file,
+For this session, the launcher sets `HERDR_ROLE_FILE`, `HERDR_ROLE_LOCAL_FILE`,
+and `HERDR_ROLE_PROFILE_DIR`. Without a readable, nonempty local file,
 the launcher sets `HERDR_ROLE_LOCAL_FILE` to an empty string.
-The hook combines the role and local instructions into a
+The hook combines the role, local instructions, and profiles into a
 `systemMessage`. It preserves the built-in system prompt.
 When `HERDR_ROLE_FILE` is unset, the hook returns `{}`.
 Ordinary Antigravity sessions can still use the global `herdr-core` skill.
