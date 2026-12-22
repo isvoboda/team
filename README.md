@@ -1,14 +1,23 @@
-# Herdr agent setup
+# Agent setup for Herdr App and Herdr Core
 
 Use `herdr-agent` to start a coordinator in a Herdr Core terminal.
 The installer provides coordinator prompts for Codex and Antigravity CLI (`agy`).
-You can install the files from GitHub without a local checkout.
+
+In this guide, Herdr refers to two components.
+
+- Herdr Core (`herdr-core`) is the server that manages persistent terminals and agents.
+  Use its command-line client (`hc`) to start and manage agents.
+- Herdr App (`herdr-app`) provides the optional graphical interface.
+  Use it to arrange windows, spaces, tabs, and panes.
+
+The legacy Herdr TUI (`herdr`) is a separate terminal multiplexer.
+This setup does not use it.
 
 ## Install on Linux
 
 The installer requires Bash, Python 3, and `sha256sum`.
 For downloads from GitHub, install `curl` too.
-To run the coordinator, install Herdr Core (`hc`) and at least one of
+To run the coordinator, install Herdr Core with its `hc` client and at least one of
 the two CLIs, `codex` or `agy`.
 
 To install the current `main` branch for your Linux account, run this command.
@@ -31,7 +40,8 @@ whether the installer added the line or created `hooks.json`.
 
 ## Start the coordinator
 
-1. Open a new Bash shell in Herdr Core in the target project.
+1. Open a Bash terminal in Herdr App or run `hc run --bg bash` and
+   `hc attach <id>` with the returned terminal ID. Change to the project directory.
 2. Run `command -v hc`. For Codex, run `command -v codex`.
    For Antigravity, run `command -v agy`.
 3. Read the installed Herdr Core manual with `hc --skill`.
@@ -103,7 +113,7 @@ If that file is missing, empty, or unreadable, it tries
 you supply. Both use `--append-system-prompt`.
 
 Use `hc` to manage helpers. Follow the manual from `hc --skill`.
-The coordinator does not use Herdr TUI commands.
+Use `herdr-app --skill` for window and layout instructions.
 
 ### Codex
 
@@ -130,7 +140,9 @@ the launcher sets `HERDR_ROLE_LOCAL_FILE` to an empty string.
 The hook combines the role, local instructions, and profiles into a
 `systemMessage`. It preserves the built-in system prompt.
 When `HERDR_ROLE_FILE` is unset, the hook returns `{}`.
-Ordinary Antigravity sessions can still use the global `herdr-core` skill.
+The coordinator role already directs Antigravity to `hc --skill`.
+The global `herdr-core` skill also points ordinary `agy` sessions to the
+installed manuals, even when the launcher does not supply a role.
 
 To let `hc` access `$HC_TERMINAL_SOCKET` and `~/.config/herdr-core/`,
 the launcher passes `--settings='{"agentMode":"","enableTerminalSandbox":false}'`.
