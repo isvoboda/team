@@ -7,6 +7,21 @@ print(text)
 '
 }
 
+_herdr_agent_core_name() {
+  python3 -c '
+import re, sys, unicodedata
+
+text = unicodedata.normalize("NFKD", sys.stdin.read().casefold())
+text = "".join(c for c in text if not unicodedata.combining(c))
+name = re.sub("[^a-z0-9_]+", "-", text).strip("-_")
+if not name:
+    sys.exit("The agent name must contain a letter or digit usable in ASCII.")
+if re.fullmatch("t[1-9][a-z0-9]*", name):
+    name = "agent-" + name
+print(name[:32].rstrip("-_"))
+'
+}
+
 _herdr_agent_role_file() {
   local harness=$1 role=$2 candidate
   local -a candidates=(
@@ -109,7 +124,7 @@ PY
 }
 
 herdr-agent() {
-  local harness role role_file local_role_file role_instructions local_instructions profile_file agent_name codex_config agy_settings
+  local harness role role_file agent_name core_name launch address
 
   if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     cat <<'HELP'
@@ -127,8 +142,12 @@ If ~/.config/herdr/roles/<role>/local.md is readable and contains data,
 the launcher appends its instructions to the role. It then loads nonempty
 *.md files from ~/.config/herdr/roles/<role>/profiles/ in filename order.
 
-The launcher uses the agent name as the terminal title.
-Without a name, the title shows the harness and role.
+With a name, start a new Herdr Core terminal and attach to it.
+The Core name uses lowercase ASCII, removes accents, replaces spaces
+and punctuation with hyphens, keeps underscores and stops at 32 characters.
+Names that resemble terminal IDs get an agent- prefix. Names must be unique.
+Detach with Ctrl+\ and reconnect with hc attach <core-name>.
+Without a name, run here with the harness and role as the initial title.
 Enter the first task after the agent starts.
 
 Examples:
@@ -172,6 +191,30 @@ HELP
     printf 'Cannot find instructions for role %s and harness %s.\n' "$role" "$harness" >&2
     return 1
   }
+  agent_name="$harness · $role"
+  if (( $# > 0 )); then
+    agent_name=$(_herdr_agent_name <<<"$*") || return 1
+    if [[ -z $agent_name ]]; then
+      printf 'The agent name must contain visible characters.\n' >&2
+      return 2
+    fi
+    core_name=$(_herdr_agent_core_name <<<"$agent_name") || return 2
+    # Pass user input as positional arguments, never as shell source.
+    launch=$(hc run --bg --no-notify --name "$core_name" --cwd "$PWD" \
+      bash -ic '_herdr_agent_start "$@"' herdr-agent \
+      "$harness" "$role" "$role_file" "$agent_name") || return 1
+    address=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["address"])' <<<"$launch") || return 1
+    printf 'Herdr: %s (%s)\n' "$core_name" "$address"
+    hc attach "$address"
+    return $?
+  fi
+  _herdr_agent_start "$harness" "$role" "$role_file" "$agent_name"
+}
+
+_herdr_agent_start() {
+  local harness=$1 role=$2 role_file=$3 agent_name=$4
+  local local_role_file role_instructions local_instructions profile_file codex_config agy_settings
+
   role_instructions=$(<"$role_file") || return 1
   local_role_file=$(_herdr_agent_local_role_file "$role" || true)
   if [[ -n $local_role_file ]]; then
@@ -187,14 +230,6 @@ HELP
     fi
   done
 
-  agent_name="$harness · $role"
-  if (( $# > 0 )); then
-    agent_name=$(_herdr_agent_name <<<"$*") || return 1
-    if [[ -z $agent_name ]]; then
-      printf 'The agent name must contain visible characters.\n' >&2
-      return 2
-    fi
-  fi
   _herdr_agent_title "$agent_name"
 
   case $harness in
