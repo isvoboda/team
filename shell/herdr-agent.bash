@@ -142,7 +142,9 @@ If ~/.config/herdr/roles/<role>/local.md is readable and contains data,
 the launcher appends its instructions to the role. It then loads nonempty
 *.md files from ~/.config/herdr/roles/<role>/profiles/ in filename order.
 
-With a name, start a new Herdr Core terminal and attach to it.
+Inside Herdr Core, run here and use the name as the initial title.
+The agent can change the title. The terminal keeps its Core ID and name.
+Outside Core, a name starts a new Core terminal and attaches to it.
 The Core name uses lowercase ASCII, removes accents, replaces spaces
 and punctuation with hyphens, keeps underscores and stops at 32 characters.
 Names that resemble terminal IDs get an agent- prefix. Names must be unique.
@@ -197,6 +199,10 @@ HELP
     if [[ -z $agent_name ]]; then
       printf 'The agent name must contain visible characters.\n' >&2
       return 2
+    fi
+    if [[ -n ${HC_TERMINAL_ID:-} ]]; then
+      _herdr_agent_start "$harness" "$role" "$role_file" "$agent_name"
+      return $?
     fi
     core_name=$(_herdr_agent_core_name <<<"$agent_name") || return 2
     # Pass user input as positional arguments, never as shell source.

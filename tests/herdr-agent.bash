@@ -38,7 +38,12 @@ hc() {
   esac
 }
 
+unset HC_TERMINAL_ID
 for harness in codex agy; do
+  result=$(HC_TERMINAL_ID=t7 herdr-agent "$harness" --role coordinator "API Review")
+  [[ $result == "local $harness coordinator API Review" ]]
+  result=$(HC_TERMINAL_ID=t7 herdr-agent "$harness" "日本語")
+  [[ $result == "local $harness coordinator 日本語" ]]
   result=$(herdr-agent "$harness" --role coordinator "API Review")
   [[ $result == *'attached t42' ]]
   result=$(herdr-agent "$harness")

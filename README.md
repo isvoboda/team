@@ -58,12 +58,16 @@ To select another role, use `--role <role>` after the harness name.
 Without a name, the launcher runs the agent in the current terminal.
 It sets the initial title to the harness and role.
 
-With a name, the launcher creates a Herdr Core terminal in the current directory
-and attaches to it. The agent can change the title without changing the Core name.
+Inside Herdr Core, the launcher runs the agent in the current terminal.
+It uses the supplied name as the initial title. The agent can change this title.
+Use the existing terminal ID or Core name to reconnect.
+
+Outside Herdr Core, a name tells the launcher to create a Core terminal
+in the current directory and attach to it. The agent can change the title without changing the Core name.
 For example, `API Review` becomes `api-review`. Press `Ctrl+\` to detach.
 Run `hc attach api-review` to reconnect while the parent terminal stays open.
 
-The launcher converts letters to lowercase ASCII where possible and removes
+For a new Core terminal, the launcher converts letters to lowercase ASCII where possible and removes
 accents. It replaces runs of spaces and punctuation with a single hyphen.
 It keeps internal underscores and limits the name to 32 characters.
 For names that resemble terminal IDs, it adds the prefix `agent-`.
