@@ -131,7 +131,7 @@ herdr-agent() {
 Usage: herdr-agent <codex|claude|pi|agy> [name ...]
        herdr-agent <codex|claude|pi|agy> --role <role> [name ...]
 
-Start the selected harness. The default role is coordinator.
+Start the selected harness. The default role is admin.
 To select another role, use --role <role>. The agent name is optional.
 
 The launcher first checks ~/.config/herdr/roles/<role>/<harness>.md.
@@ -168,7 +168,7 @@ HELP
 
   harness=$1
   shift
-  role=coordinator
+  role=admin
   if [[ ${1:-} == --role ]]; then
     if (( $# < 2 )); then
       printf 'The --role option requires a role name.\n' >&2
@@ -218,6 +218,7 @@ HELP
 }
 
 _herdr_agent_start() {
+  local HERDR_ROLE_FILE="" HERDR_ROLE_LOCAL_FILE="" HERDR_ROLE_PROFILE_DIR=""
   local harness=$1 role=$2 role_file=$3 agent_name=$4
   local local_role_file role_instructions local_instructions profile_file codex_config agy_settings
 

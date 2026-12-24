@@ -29,7 +29,7 @@ hc() {
   case $1 in
     run)
       [[ $* == *'--name api-review '* ]] || return 1
-      [[ ${@: -4} == "$harness coordinator /roles/coordinator/$harness.md API Review" ]] || return 1
+      [[ ${@: -4} == "$harness admin /roles/admin/$harness.md API Review" ]] || return 1
       [[ ${busy:-0} == 0 ]] || return 1
       echo '{"address":"t42"}'
       ;;
@@ -40,13 +40,13 @@ hc() {
 
 unset HC_TERMINAL_ID
 for harness in codex agy; do
-  result=$(HC_TERMINAL_ID=t7 herdr-agent "$harness" --role coordinator "API Review")
-  [[ $result == "local $harness coordinator API Review" ]]
+  result=$(HC_TERMINAL_ID=t7 herdr-agent "$harness" --role admin "API Review")
+  [[ $result == "local $harness admin API Review" ]]
   result=$(HC_TERMINAL_ID=t7 herdr-agent "$harness" "日本語")
-  [[ $result == "local $harness coordinator 日本語" ]]
-  result=$(herdr-agent "$harness" --role coordinator "API Review")
+  [[ $result == "local $harness admin 日本語" ]]
+  result=$(herdr-agent "$harness" --role admin "API Review")
   [[ $result == *'attached t42' ]]
   result=$(herdr-agent "$harness")
-  [[ $result == "local $harness coordinator $harness · coordinator" ]]
+  [[ $result == "local $harness admin $harness · admin" ]]
   if busy=1 herdr-agent "$harness" "API Review"; then exit 1; fi
 done
