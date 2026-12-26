@@ -143,7 +143,7 @@ the launcher appends its instructions to the role. It then loads nonempty
 *.md files from ~/.config/herdr/roles/<role>/profiles/ in filename order.
 
 Inside Herdr Core, run here and use the name as the initial title.
-The agent can change the title. The terminal keeps its Core ID and name.
+Named Codex sessions keep the supplied title. The terminal keeps its Core ID and name.
 Outside Core, a name starts a new Core terminal and attaches to it.
 The Core name uses lowercase ASCII, removes accents, replaces spaces
 and punctuation with hyphens, keeps underscores and stops at 32 characters.
@@ -201,14 +201,14 @@ HELP
       return 2
     fi
     if [[ -n ${HC_TERMINAL_ID:-} ]]; then
-      _herdr_agent_start "$harness" "$role" "$role_file" "$agent_name"
+      _herdr_agent_start "$harness" "$role" "$role_file" "$agent_name" named
       return $?
     fi
     core_name=$(_herdr_agent_core_name <<<"$agent_name") || return 2
     # Pass user input as positional arguments, never as shell source.
     launch=$(hc run --bg --no-notify --name "$core_name" --cwd "$PWD" \
       bash -ic '_herdr_agent_start "$@"' herdr-agent \
-      "$harness" "$role" "$role_file" "$agent_name") || return 1
+      "$harness" "$role" "$role_file" "$agent_name" named) || return 1
     address=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["address"])' <<<"$launch") || return 1
     printf 'Herdr: %s (%s)\n' "$core_name" "$address"
     hc attach "$address"
@@ -242,7 +242,11 @@ _herdr_agent_start() {
   case $harness in
     codex)
       codex_config=$(_herdr_codex_instructions <<<"$role_instructions") || return 1
-      codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config"
+      local -a title_args=()
+      if [[ ${5:-} == named ]]; then
+        title_args=(-c 'tui.terminal_title=[]')
+      fi
+      codex --no-daemon --dangerously-bypass-approvals-and-sandbox -c "$codex_config" "${title_args[@]}"
       ;;
     claude|pi)
       "$harness" --append-system-prompt "$role_instructions"

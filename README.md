@@ -59,11 +59,13 @@ Without a name, the launcher runs the agent in the current terminal.
 It sets the initial title to the harness and role.
 
 Inside Herdr Core, the launcher runs the agent in the current terminal.
-It uses the supplied name as the initial title. The agent can change this title.
+It uses the supplied name as the initial title. Named Codex sessions keep this title.
+Other agents can change it.
 Use the existing terminal ID or Core name to reconnect.
 
 Outside Herdr Core, a name tells the launcher to create a Core terminal
-in the current directory and attach to it. The agent can change the title without changing the Core name.
+in the current directory and attach to it. Named Codex sessions keep the supplied title.
+Other agents can change the title without changing the Core name.
 For example, `API Review` becomes `api-review`. Press `Ctrl+\` to detach.
 Run `hc attach api-review` to reconnect while the parent terminal stays open.
 
@@ -136,6 +138,8 @@ it stops. Otherwise, it appends the role instructions. It preserves the Codex co
 For this session, the launcher passes `--no-daemon` and
 `--dangerously-bypass-approvals-and-sandbox`. Codex skips approval prompts
 and disables its sandbox so `hc` can reach the Herdr Core socket.
+When you pass an agent name, the launcher also passes `-c 'tui.terminal_title=[]'`
+so Codex keeps the supplied terminal title.
 
 ### Antigravity CLI (`agy`)
 
